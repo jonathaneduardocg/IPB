@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distancia & Punto Medio</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Barlow+Condensed:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --grid-faint: rgba(0,200,255,0.06);
+    --grid-main: rgba(0,200,255,0.14);
+    --grid-axis: rgba(0,200,255,0.5);
+    --cyan: #00c8ff;
+    --cyan-dim: rgba(0,200,255,0.3);
+    --yellow: #f5c542;
+    --green: #39e09b;
+    --red: #ff4f6e;
+    --white: #e8f4fb;
+    --muted: rgba(232,244,251,0.45);
+    --card: rgba(255,255,255,0.04);
+    --card-border: rgba(0,200,255,0.18);
+    --point-a: #f5c542;
+    --point-b: #ff6ec7;
+    --mono: 'Space Mono', monospace;
+    --display: 'Barlow Condensed', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: var(--mono);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 40px;
+    overflow-x: hidden;
+  }
+
+  /* Background noise texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 28px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .lab-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--cyan);
+    opacity: 0.7;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-family: var(--display);
+    font-size: clamp(28px, 5vw, 46px);
+    font-weight: 700;
+    letter-spacing: 2px;
+    line-height: 1;
+    color: var(--white);
+  }
+
+  h1 span { color: var(--cyan); }
+
+  .subtitle {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 300;
+    color: var(--muted);
+    letter-spacing: 3px;
+    margin-top: 6px;
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+    width: 100%;
+    max-width: 960px;
+    position: relative;
+    z-index: 1;
+  }
+
+  @media (min-width: 720px) {
+    .main-grid { grid-template-columns: 1fr 320px; }
+  }
+
+  /* === CANVAS PANEL === */
+  .canvas-panel {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .panel-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    opacity: 0.6;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--card-border);
+    text-transform: uppercase;
+  }
+
+  #plano {
+    display: block;
+    width: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* === RIGHT PANEL === */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .info-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    padding: 16px;
+  }
+
+  .info-card .card-title {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    opacity: 0.6;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .coords-display {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .coord-block {
+    padding: 10px 12px;
+    border-radius: 3px;
+  }
+
+  .coord-block.a { background: rgba(245,197,66,0.08); border: 1px solid rgba(245,197,66,0.25); }
+  .coord-block.b { background: rgba(255,110,199,0.08); border: 1px solid rgba(255,110,199,0.25); }
+
+  .coord-block .point-label {
+    font-family: var(--display);
+    font-size: 10px;
+    letter-spacing: 2px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .coord-block.a .point-label { color: var(--yellow); }
+  .coord-block.b .point-label { color: #ff6ec7; }
+
+  .coord-value {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--white);
+    letter-spacing: -0.5px;
+  }
+
+  /* === PRACTICE SECTION === */
+  .practice-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    padding: 16px;
+    flex: 1;
+  }
+
+  .section-title {
+    font-family: var(--display);
+    font-size: 12px;
+    letter-spacing: 3px;
+    font-weight: 600;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--card-border);
+  }
+
+  .question-block {
+    margin-bottom: 18px;
+  }
+
+  .question-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .question-label::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--cyan);
+    flex-shrink: 0;
+  }
+
+  .input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .input-row.midpoint {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  input[type="number"] {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(0,200,255,0.2);
+    border-radius: 3px;
+    color: var(--white);
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 8px 12px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s, background 0.2s;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  input[type="number"]:focus {
+    border-color: var(--cyan);
+    background: rgba(0,200,255,0.06);
+  }
+
+  input[type="number"].correct {
+    border-color: var(--green);
+    background: rgba(57,224,155,0.08);
+  }
+
+  input[type="number"].incorrect {
+    border-color: var(--red);
+    background: rgba(255,79,110,0.08);
+    animation: shake 0.3s ease;
+  }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  .input-unit {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    min-width: 18px;
+  }
+
+  .midpoint-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-align: center;
+    margin-top: 2px;
+  }
+
+  .btn-check {
+    width: 100%;
+    padding: 12px;
+    background: transparent;
+    border: 1px solid var(--cyan);
+    border-radius: 3px;
+    color: var(--cyan);
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 4px;
+  }
+
+  .btn-check:hover {
+    background: rgba(0,200,255,0.1);
+    box-shadow: 0 0 20px rgba(0,200,255,0.15);
+  }
+
+  .btn-check:active { transform: scale(0.98); }
+
+  .btn-new {
+    width: 100%;
+    padding: 10px;
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 3px;
+    color: var(--muted);
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-new:hover {
+    border-color: rgba(255,255,255,0.3);
+    color: var(--white);
+  }
+
+  /* === FEEDBACK === */
+  .feedback {
+    min-height: 36px;
+    padding: 10px 12px;
+    border-radius: 3px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    transition: opacity 0.25s;
+    margin-top: 10px;
+  }
+
+  .feedback.visible { opacity: 1; }
+  .feedback.all-correct { background: rgba(57,224,155,0.1); border: 1px solid rgba(57,224,155,0.3); color: var(--green); }
+  .feedback.partial { background: rgba(245,197,66,0.08); border: 1px solid rgba(245,197,66,0.3); color: var(--yellow); }
+  .feedback.wrong { background: rgba(255,79,110,0.08); border: 1px solid rgba(255,79,110,0.25); color: var(--red); }
+
+  /* === SCORE === */
+  .score-bar {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--display);
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .score-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--cyan);
+    font-family: var(--mono);
+  }
+
+  .score-sep { opacity: 0.3; }
+
+  /* === DRAGGING HINT === */
+  .drag-hint {
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-align: center;
+    padding: 6px;
+    opacity: 0.6;
+    text-transform: uppercase;
+  }
+
+  /* Tooltip on canvas */
+  .canvas-tooltip {
+    position: absolute;
+    background: rgba(10,14,26,0.9);
+    border: 1px solid var(--cyan-dim);
+    border-radius: 3px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--cyan);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="lab-tag">// Laboratorio de Geometría Analítica</div>
+  <h1>Distancia <span>&</span> Punto Medio</h1>
+  <div class="subtitle">Arrastra los puntos · Calcula · Verifica</div>
+</header>
+
+<div class="main-grid">
+
+  <!-- CANVAS -->
+  <div class="canvas-panel">
+    <div class="panel-label">// plano cartesiano — arrastra los puntos A y B</div>
+    <canvas id="plano"></canvas>
+    <div class="drag-hint">← Toca y arrastra los puntos para cambiar las coordenadas →</div>
+    <div class="canvas-tooltip" id="tooltip"></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+
+    <!-- Score -->
+    <div class="score-bar">
+      <span>Puntaje</span>
+      <span class="score-sep">|</span>
+      <span><span class="score-value" id="scoreCorr">0</span> / <span id="scoreTotal">0</span></span>
+    </div>
+
+    <!-- Coordinates display -->
+    <div class="info-card">
+      <div class="card-title">// coordenadas</div>
+      <div class="coords-display">
+        <div class="coord-block a">
+          <div class="point-label">▲ Punto A</div>
+          <div class="coord-value" id="coordA">(0, 0)</div>
+        </div>
+        <div class="coord-block b">
+          <div class="point-label">● Punto B</div>
+          <div class="coord-value" id="coordB">(0, 0)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Practice -->
+    <div class="practice-card">
+      <div class="section-title">// respuestas</div>
+
+      <div class="question-block">
+        <div class="question-label">Distancia entre A y B</div>
+        <div class="input-row">
+          <input type="number" id="inputDist" placeholder="d = ?" step="0.01" autocomplete="off">
+          <span class="input-unit">u</span>
+        </div>
+      </div>
+
+      <div class="question-block">
+        <div class="question-label">Punto Medio M(x, y)</div>
+        <div class="input-row midpoint">
+          <div>
+            <input type="number" id="inputMx" placeholder="x = ?" step="0.5" autocomplete="off">
+            <div class="midpoint-label">eje x</div>
+          </div>
+          <div>
+            <input type="number" id="inputMy" placeholder="y = ?" step="0.5" autocomplete="off">
+            <div class="midpoint-label">eje y</div>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-check" onclick="checkAnswers()">Verificar</button>
+
+      <div class="feedback" id="feedback"></div>
+
+      <button class="btn-new" onclick="newChallenge()" style="margin-top: 10px;">↻ Nuevo desafío</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('plano');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let W, H, CELL, ORIGIN_X, ORIGIN_Y, RANGE;
+let ptA = { x: -3, y: 2 };
+let ptB = { x: 4, y: -3 };
+let dragging = null;
+let correctCount = 0;
+let totalCount = 0;
+let checked = false;
+
+function resize() {
+  const parent = canvas.parentElement;
+  W = parent.clientWidth;
+  H = Math.min(W, window.innerHeight * 0.65);
+  H = Math.max(H, 280);
+  canvas.width = W;
+  canvas.height = H;
+  RANGE = 10;
+  CELL = Math.floor(Math.min(W, H) / (RANGE * 2 + 1));
+  ORIGIN_X = Math.round(W / 2);
+  ORIGIN_Y = Math.round(H / 2);
+  draw();
+}
+
+function toCanvas(gx, gy) {
+  return { x: ORIGIN_X + gx * CELL, y: ORIGIN_Y - gy * CELL };
+}
+
+function toGrid(cx, cy) {
+  return {
+    x: Math.round((cx - ORIGIN_X) / CELL),
+    y: Math.round((ORIGIN_Y - cy) / CELL)
+  };
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#0a0e1a';
+  ctx.fillRect(0, 0, W, H);
+
+  const gridRange = RANGE + 2;
+
+  // Faint grid
+  ctx.strokeStyle = 'rgba(0,200,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = -gridRange; i <= gridRange; i++) {
+    const cx = ORIGIN_X + i * CELL;
+    const cy = ORIGIN_Y + i * CELL;
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  }
+
+  // Main grid (every 1 unit)
+  ctx.strokeStyle = 'rgba(0,200,255,0.1)';
+  ctx.lineWidth = 1;
+  for (let i = -gridRange; i <= gridRange; i++) {
+    if (i === 0) continue;
+    const cx = ORIGIN_X + i * CELL;
+    const cy = ORIGIN_Y + i * CELL;
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  }
+
+  // Axes
+  ctx.strokeStyle = 'rgba(0,200,255,0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, ORIGIN_Y); ctx.lineTo(W, ORIGIN_Y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ORIGIN_X, 0); ctx.lineTo(ORIGIN_X, H); ctx.stroke();
+
+  // Axis arrows
+  ctx.fillStyle = 'rgba(0,200,255,0.55)';
+  ctx.beginPath(); ctx.moveTo(W - 6, ORIGIN_Y); ctx.lineTo(W - 14, ORIGIN_Y - 5); ctx.lineTo(W - 14, ORIGIN_Y + 5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(ORIGIN_X, 6); ctx.lineTo(ORIGIN_X - 5, 14); ctx.lineTo(ORIGIN_X + 5, 14); ctx.fill();
+
+  // Tick marks & numbers
+  ctx.fillStyle = 'rgba(0,200,255,0.4)';
+  ctx.font = `${Math.max(9, CELL * 0.38)}px 'Space Mono'`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let i = -RANGE; i <= RANGE; i++) {
+    if (i === 0) continue;
+    const cx = ORIGIN_X + i * CELL;
+    const cy = ORIGIN_Y + i * CELL;
+    ctx.beginPath(); ctx.moveTo(cx, ORIGIN_Y - 3); ctx.lineTo(cx, ORIGIN_Y + 3); ctx.strokeStyle = 'rgba(0,200,255,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ORIGIN_X - 3, cy); ctx.lineTo(ORIGIN_X + 3, cy); ctx.stroke();
+    if (Math.abs(i) <= 9 && i % 2 === 0) {
+      ctx.fillText(i, cx, ORIGIN_Y + 5);
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(i, ORIGIN_X - 6, cy);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+    }
+  }
+
+  // Axis labels
+  ctx.fillStyle = 'rgba(0,200,255,0.6)';
+  ctx.font = `bold ${Math.max(11, CELL * 0.45)}px 'Barlow Condensed'`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('x', W - 10, ORIGIN_Y - 12);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('y', ORIGIN_X + 10, 4);
+
+  // Segment AB
+  const cA = toCanvas(ptA.x, ptA.y);
+  const cB = toCanvas(ptB.x, ptB.y);
+
+  // Dashed line AB
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cA.x, cA.y);
+  ctx.lineTo(cB.x, cB.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Midpoint
+  const mGx = (ptA.x + ptB.x) / 2;
+  const mGy = (ptA.y + ptB.y) / 2;
+  const cM = toCanvas(mGx, mGy);
+
+  // Midpoint marker
+  ctx.beginPath();
+  ctx.arc(cM.x, cM.y, 5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Point A
+  drawPoint(cA.x, cA.y, '#f5c542', 'A', ptA.x, ptA.y);
+  // Point B
+  drawPoint(cB.x, cB.y, '#ff6ec7', 'B', ptB.x, ptB.y);
+
+  // Update coordinate display
+  document.getElementById('coordA').textContent = `(${ptA.x}, ${ptA.y})`;
+  document.getElementById('coordB').textContent = `(${ptB.x}, ${ptB.y})`;
+}
+
+function drawPoint(cx, cy, color, label, gx, gy) {
+  // Glow
+  const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, 18);
+  grd.addColorStop(0, color + 'aa');
+  grd.addColorStop(1, color + '00');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.strokeStyle = color + 'aa';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Inner fill
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // Label
+  ctx.fillStyle = color;
+  ctx.font = `bold ${Math.max(12, CELL * 0.5)}px 'Barlow Condensed'`;
+  ctx.letterSpacing = '1px';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(label, cx + 11, cy - 4);
+}
+
+// Mouse/touch interaction
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  let cx, cy;
+  if (e.touches) {
+    cx = (e.touches[0].clientX - rect.left) * scaleX;
+    cy = (e.touches[0].clientY - rect.top) * scaleY;
+  } else {
+    cx = (e.clientX - rect.left) * scaleX;
+    cy = (e.clientY - rect.top) * scaleY;
+  }
+  return { cx, cy };
+}
+
+function hitPoint(cx, cy, pt) {
+  const c = toCanvas(pt.x, pt.y);
+  return Math.hypot(cx - c.x, cy - c.y) < 18;
+}
+
+function startDrag(e) {
+  e.preventDefault();
+  const { cx, cy } = getPos(e);
+  if (hitPoint(cx, cy, ptA)) dragging = 'A';
+  else if (hitPoint(cx, cy, ptB)) dragging = 'B';
+}
+
+function doDrag(e) {
+  e.preventDefault();
+  if (!dragging) return;
+  const { cx, cy } = getPos(e);
+  const g = toGrid(cx, cy);
+  const clamped = {
+    x: Math.max(-RANGE, Math.min(RANGE, g.x)),
+    y: Math.max(-RANGE, Math.min(RANGE, g.y))
+  };
+  if (dragging === 'A') ptA = clamped;
+  else ptB = clamped;
+
+  // Show tooltip
+  tooltip.textContent = `${dragging}(${clamped.x}, ${clamped.y})`;
+  tooltip.style.left = (cx / (canvas.width / canvas.clientWidth) + 12) + 'px';
+  tooltip.style.top = (cy / (canvas.height / canvas.clientHeight) - 28) + 'px';
+  tooltip.style.opacity = '1';
+
+  // Reset check state
+  if (checked) {
+    resetInputStyles();
+    hideFeedback();
+    checked = false;
+  }
+  draw();
+}
+
+function endDrag() {
+  dragging = null;
+  tooltip.style.opacity = '0';
+}
+
+canvas.addEventListener('mousedown', startDrag);
+canvas.addEventListener('mousemove', doDrag);
+canvas.addEventListener('mouseup', endDrag);
+canvas.addEventListener('mouseleave', endDrag);
+canvas.addEventListener('touchstart', startDrag, { passive: false });
+canvas.addEventListener('touchmove', doDrag, { passive: false });
+canvas.addEventListener('touchend', endDrag);
+
+// Answer checking
+function checkAnswers() {
+  const distVal = parseFloat(document.getElementById('inputDist').value);
+  const mxVal = parseFloat(document.getElementById('inputMx').value);
+  const myVal = parseFloat(document.getElementById('inputMy').value);
+
+  const hasD = !isNaN(distVal);
+  const hasMx = !isNaN(mxVal);
+  const hasMy = !isNaN(myVal);
+
+  if (!hasD && !hasMx && !hasMy) {
+    showFeedback('Ingresa al menos una respuesta', 'wrong');
+    return;
+  }
+
+  const dx = ptB.x - ptA.x;
+  const dy = ptB.y - ptA.y;
+  const correctDist = Math.sqrt(dx * dx + dy * dy);
+  const correctMx = (ptA.x + ptB.x) / 2;
+  const correctMy = (ptA.y + ptB.y) / 2;
+
+  const tol = 0.05;
+  let correct = 0;
+  let attempted = 0;
+
+  // Check distance
+  const dInput = document.getElementById('inputDist');
+  if (hasD) {
+    attempted++;
+    if (Math.abs(distVal - correctDist) <= tol) {
+      dInput.classList.add('correct'); dInput.classList.remove('incorrect'); correct++;
+    } else {
+      dInput.classList.add('incorrect'); dInput.classList.remove('correct');
+    }
+  }
+
+  // Check midpoint x
+  const mxInput = document.getElementById('inputMx');
+  if (hasMx) {
+    attempted++;
+    if (Math.abs(mxVal - correctMx) <= tol) {
+      mxInput.classList.add('correct'); mxInput.classList.remove('incorrect'); correct++;
+    } else {
+      mxInput.classList.add('incorrect'); mxInput.classList.remove('correct');
+    }
+  }
+
+  // Check midpoint y
+  const myInput = document.getElementById('inputMy');
+  if (hasMy) {
+    attempted++;
+    if (Math.abs(myVal - correctMy) <= tol) {
+      myInput.classList.add('correct'); myInput.classList.remove('incorrect'); correct++;
+    } else {
+      myInput.classList.add('incorrect'); myInput.classList.remove('correct');
+    }
+  }
+
+  totalCount++;
+  if (correct === 3) {
+    correctCount++;
+    showFeedback('✓ ¡Todas correctas!', 'all-correct');
+  } else if (correct > 0) {
+    showFeedback(`${correct} de ${attempted} correcta${correct > 1 ? 's' : ''}`, 'partial');
+  } else {
+    showFeedback('✕ Ninguna correcta. Intenta de nuevo.', 'wrong');
+  }
+
+  document.getElementById('scoreCorr').textContent = correctCount;
+  document.getElementById('scoreTotal').textContent = totalCount;
+  checked = true;
+}
+
+function showFeedback(msg, type) {
+  const fb = document.getElementById('feedback');
+  fb.textContent = msg;
+  fb.className = `feedback ${type} visible`;
+}
+
+function hideFeedback() {
+  document.getElementById('feedback').className = 'feedback';
+}
+
+function resetInputStyles() {
+  ['inputDist', 'inputMx', 'inputMy'].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.remove('correct', 'incorrect');
+  });
+}
+
+function newChallenge() {
+  const gen = () => Math.floor(Math.random() * 17) - 8;
+  let ax, ay, bx, by;
+  do {
+    ax = gen(); ay = gen();
+    bx = gen(); by = gen();
+  } while (ax === bx && ay === by);
+  ptA = { x: ax, y: ay };
+  ptB = { x: bx, y: by };
+
+  ['inputDist', 'inputMx', 'inputMy'].forEach(id => {
+    const el = document.getElementById(id);
+    el.value = '';
+    el.classList.remove('correct', 'incorrect');
+  });
+  hideFeedback();
+  checked = false;
+  draw();
+}
+
+// Reset on input change
+['inputDist', 'inputMx', 'inputMy'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    if (checked) return;
+    document.getElementById(id).classList.remove('correct', 'incorrect');
+  });
+});
+
+window.addEventListener('resize', resize);
+resize();
+</script>
+</body>
+</html>
